@@ -9,15 +9,17 @@ MPPT-Solarladereglers (z. B. WCS SRJ MPPT 12/24 40A „Jupiter System“) anzeig
 | Spannung Solarpanel | `pv_voltage` |
 | Strom Solarpanel | `pv_current` |
 | Strom Richtung Batterie | `battery_current` |
+| Ladezustand Batterie (SoC) | `battery_soc` (optional) |
 | Temperatur Laderegler | `temperature` |
 
-Oben zeigt eine schlichte Grafik Solarpanel → Laderegler → Batterie mit
-animierten Kabeln (Geschwindigkeit abhängig von Leistung bzw. Ladestrom).
-Darunter stehen die Werte in drei farbigen Gruppen, passend zur Grafik:
+Die Karte besteht aus einer schlichten Grafik Solarpanel → Laderegler → Batterie
+mit animierten Kabeln (Geschwindigkeit abhängig von Leistung bzw. Ladestrom).
+Die Werte stehen direkt in der Grafik:
 
-- **Gelb – Solarpanel:** Leistung, Spannung, Strom
-- **Grün – Laderegler:** Temperatur (orange ab Warnschwelle, rot ab kritischer Schwelle)
-- **Blau – Batterie:** Ladestrom mit Status „lädt“ / „entlädt“
+- **Gelbes Solarkabel:** Leistung, darunter Spannung · Strom
+- **Laderegler:** Temperatur (orange ab Warnschwelle, rot ab kritischer Schwelle)
+- **Blaues Batteriekabel:** Ladestrom mit Status „lädt“ / „entlädt“
+- **Batterie:** optional der Ladezustand (SoC) als Füllstand und Prozentwert (rot ab ≤ 20 %)
 
 ![Vorschau](images/preview.png)
 
@@ -49,6 +51,7 @@ pv_power: sensor.mppt_pv_leistung
 pv_voltage: sensor.mppt_pv_spannung
 pv_current: sensor.mppt_pv_strom
 battery_current: sensor.mppt_ladestrom
+battery_soc: sensor.batterie_soc
 temperature: sensor.mppt_temperatur
 ```
 
@@ -61,15 +64,17 @@ temperature: sensor.mppt_temperatur
 | `pv_voltage` | entity | – | Spannung Solarpanel (V) |
 | `pv_current` | entity | – | Strom Solarpanel (A) |
 | `battery_current` | entity | – | Ladestrom zur Batterie (A); negative Werte = Entladung |
+| `battery_soc` | entity | – | Ladezustand der Batterie (%), wird in der Batterie angezeigt |
 | `temperature` | entity | – | Temperatur des Ladereglers |
 | `temp_warning` | number | `50` | Ab dieser Temperatur orange |
 | `temp_critical` | number | `65` | Ab dieser Temperatur rot |
 | `max_power` | number | `500` | Solarleistung, bei der die Fluss-Animation am schnellsten läuft |
 | `max_current` | number | `40` | Ladestrom, bei dem die Fluss-Animation am schnellsten läuft |
-| `show_diagram` | boolean | `true` | Grafik Solarpanel → Laderegler → Batterie anzeigen |
 
 Nicht konfigurierte Werte werden ausgeblendet; nicht verfügbare Sensoren
-erscheinen als „—“. Ein Klick auf einen Wert öffnet den Verlauf der Entität.
+erscheinen als „—“. Ist keine Leistungs-Entität angegeben, wird die Leistung
+aus U × I berechnet und mit „≈“ markiert. Ein Klick auf einen Wert öffnet den
+Verlauf der Entität.
 Die Nachkommastellen folgen der in Home Assistant eingestellten Anzeigegenauigkeit.
 
 Die Farben lassen sich z. B. mit card-mod über die CSS-Variablen
