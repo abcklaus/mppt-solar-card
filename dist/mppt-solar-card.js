@@ -4,7 +4,7 @@
  * die Temperatur eines MPPT-Ladereglers sowie optional den Batterie-SoC an.
  */
 
-const CARD_VERSION = "1.1.0";
+const CARD_VERSION = "1.1.1";
 
 const DEFAULTS = {
   name: "MPPT Solar Charger",
