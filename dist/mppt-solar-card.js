@@ -28,6 +28,8 @@ const SOC_LOW = 20;
 const LABELS = {
   de: {
     pv_power: "Leistung",
+    pv_voltage: "Spannung",
+    pv_current: "Strom",
     battery_current: "Ladestrom",
     battery_soc: "Ladezustand",
     temperature: "Temperatur",
@@ -44,6 +46,8 @@ const LABELS = {
   },
   en: {
     pv_power: "Power",
+    pv_voltage: "Voltage",
+    pv_current: "Current",
     battery_current: "Charge current",
     battery_soc: "State of charge",
     temperature: "Temperature",
@@ -63,24 +67,28 @@ const LABELS = {
 // Innenfläche der Batterie für die SoC-Füllung
 const SOC_BOX = { x: 326, y: 59, w: 52, h: 67 };
 
+// Zeile „Spannung · Strom“ unter der Solarleistung: Mitte und Abstand zum Trenner
+const PV_SUB = { x: 104, gap: 5 };
+
 // Flache Darstellung: Solarpanel → Laderegler → Batterie, Werte an den Kabeln
 const DIAGRAM = `
-  <svg class="diagram" viewBox="0 0 400 210" role="img">
+  <svg class="diagram" viewBox="0 0 400 210" role="group">
     <!-- Kabel (liegen hinter dem Gerät) -->
-    <g class="wire solar">
+    <g class="wire solar" aria-hidden="true">
       <path class="base" d="M52 92 V160 H156 V130"/>
       <path class="dash" d="M52 92 V160 H156 V130"/>
     </g>
-    <g class="wire battery">
+    <g class="wire battery" aria-hidden="true">
       <path class="base" d="M244 130 V160 H352 V130"/>
       <path class="dash" d="M244 130 V160 H352 V130"/>
     </g>
 
-    <!-- Werte am Solarkabel -->
-    <g class="reading solar" data-key="pv_power" tabindex="0" role="button">
-      <title></title>
-      <text x="104" y="184" class="r-main"><tspan class="pv-p">—</tspan></text>
-      <text x="104" y="201" class="r-sub"><tspan class="pv-v" data-key="pv_voltage"></tspan><tspan class="pv-sep">&#160;·&#160;</tspan><tspan class="pv-i" data-key="pv_current"></tspan></text>
+    <!-- Werte am Solarkabel: Leistung, Spannung und Strom sind je ein eigener Button -->
+    <g class="reading solar">
+      <text x="104" y="184" class="r-main pv-p-btn" data-key="pv_power" tabindex="0" role="button"><title></title><tspan class="pv-p">—</tspan></text>
+      <text x="${PV_SUB.x}" y="201" class="r-sub pv-v" data-key="pv_voltage" tabindex="0" role="button"></text>
+      <text x="${PV_SUB.x}" y="201" class="r-sub pv-sep" aria-hidden="true">·</text>
+      <text x="${PV_SUB.x}" y="201" class="r-sub pv-i" data-key="pv_current" tabindex="0" role="button"></text>
     </g>
 
     <!-- Werte am Batteriekabel -->
@@ -90,8 +98,8 @@ const DIAGRAM = `
       <text x="298" y="201" class="r-sub"><tspan class="bat-state"></tspan></text>
     </g>
 
-    <!-- Solarpanel -->
-    <g class="panel" data-key="pv_power">
+    <!-- Solarpanel (Klickziel für die Maus; per Tastatur über die Werte erreichbar) -->
+    <g class="panel" data-key="pv_power" aria-hidden="true">
       <rect x="14" y="38" width="76" height="52" rx="4"/>
       <path d="M33 38 V90 M52 38 V90 M71 38 V90 M14 64 H90"/>
       <text x="52" y="26" class="caption">{solar}</text>
@@ -104,7 +112,7 @@ const DIAGRAM = `
       <circle class="hole" cx="278" cy="84" r="3"/>
       <rect class="body" x="128" y="20" width="144" height="122" rx="10"/>
       <path class="front" d="M128 98 H272 V132 a10 10 0 0 1 -10 10 H138 a10 10 0 0 1 -10 -10 Z"/>
-      <text x="140" y="44" class="brand">MPPT</text>
+      <text x="140" y="44" class="brand" aria-hidden="true">MPPT</text>
       <g class="temp" data-key="temperature" tabindex="0" role="button">
         <title></title>
         <rect class="pill" x="136" y="60" width="68" height="25" rx="12.5"/>
@@ -117,11 +125,13 @@ const DIAGRAM = `
       <circle class="term solar" cx="166" cy="114" r="7"/>
       <circle class="term battery" cx="234" cy="114" r="7"/>
       <circle class="term battery" cx="254" cy="114" r="7"/>
-      <text x="146" y="134" class="pol">+</text>
-      <text x="166" y="134" class="pol">−</text>
-      <text x="234" y="134" class="pol">−</text>
-      <text x="254" y="134" class="pol">+</text>
-      <text x="200" y="12" class="caption controller">{controller}</text>
+      <g aria-hidden="true">
+        <text x="146" y="134" class="pol">+</text>
+        <text x="166" y="134" class="pol">−</text>
+        <text x="234" y="134" class="pol">−</text>
+        <text x="254" y="134" class="pol">+</text>
+        <text x="200" y="12" class="caption controller">{controller}</text>
+      </g>
     </g>
 
     <!-- Batterie -->
@@ -160,7 +170,8 @@ class MpptSolarCard extends HTMLElement {
       pv_voltage: find("pv", "voltage") || find("solar", "voltage"),
       pv_current: find("pv", "current") || find("solar", "current"),
       battery_current: find("battery", "current") || find("charge", "current"),
-      battery_soc: find("battery", "soc") || find("battery", "level"),
+      // kein "battery…level"-Fallback: das trifft die Akku-Sensoren der HA-Companion-App
+      battery_soc: find("battery", "soc"),
       temperature: find("mppt", "temp") || find("controller", "temp"),
     };
   }
@@ -195,21 +206,23 @@ class MpptSolarCard extends HTMLElement {
   }
 
   _t(key) {
-    return (LABELS[this._langOf(this._hass)] || LABELS.en)[key] ?? LABELS.en[key] ?? key;
+    return (LABELS[this._lang] || LABELS.en)[key] ?? LABELS.en[key] ?? key;
   }
 
   _read(key) {
     const entityId = this._config[key];
     if (!entityId) return null;
     const stateObj = this._hass?.states?.[entityId];
-    if (!stateObj) return { entityId, missing: true };
-    const value = parseFloat(stateObj.state);
+    if (!stateObj) return { entityId, unavailable: true, value: null };
+    const parsed = parseFloat(stateObj.state);
+    const value = Number.isFinite(parsed) ? parsed : null;
     const precision =
       this._hass?.entities?.[entityId]?.display_precision ?? PRECISION[key] ?? 1;
     return {
       entityId,
       stateObj,
-      value: Number.isFinite(value) ? value : null,
+      value,
+      unavailable: value === null,
       unit: stateObj.attributes.unit_of_measurement || "",
       precision,
     };
@@ -218,10 +231,17 @@ class MpptSolarCard extends HTMLElement {
   _format(value, precision) {
     if (value === null || value === undefined) return "—";
     const locale = this._hass?.locale?.language || this._hass?.language || "de";
-    return value.toLocaleString(locale, {
-      minimumFractionDigits: precision,
-      maximumFractionDigits: precision,
-    });
+    const cacheKey = `${locale}|${precision}`;
+    this._formatters ??= new Map();
+    let fmt = this._formatters.get(cacheKey);
+    if (!fmt) {
+      fmt = new Intl.NumberFormat(locale, {
+        minimumFractionDigits: precision,
+        maximumFractionDigits: precision,
+      });
+      this._formatters.set(cacheKey, fmt);
+    }
+    return fmt.format(value);
   }
 
   _moreInfo(entityId) {
@@ -245,15 +265,26 @@ class MpptSolarCard extends HTMLElement {
         ${diagram}
       </ha-card>`;
 
-    // Ein Listener für alle Werte: das innerste Element mit data-key gewinnt
+    // Elemente einmal suchen, _update schreibt nur noch hinein
     const svg = this.shadowRoot.querySelector(".diagram");
+    svg.setAttribute("aria-label", c.name || DEFAULTS.name);
+    const $ = (sel) => svg.querySelector(sel);
+    this._els = {
+      svg,
+      pvPBtn: $(".pv-p-btn"), pvP: $(".pv-p"), pvV: $(".pv-v"), pvI: $(".pv-i"), pvSep: $(".pv-sep"),
+      panel: $(".panel"),
+      batI: $(".bat-i"), batState: $(".bat-state"), batReading: $(".reading.battery"),
+      temp: $(".temp"), tempText: $(".temp-text"),
+      batt: $(".batt"), socText: $(".soc-text"), socFill: $(".soc-fill"),
+      pvWire: $(".wire.solar"), batWire: $(".wire.battery"),
+      ledPv: $(".led-pv"), ledBat: $(".led-bat"), ledStatus: $(".led-status"),
+    };
+
+    // Ein Listener für alle Werte: das innerste Element mit data-key gewinnt.
+    // _update setzt data-key so, dass es immer auf die zu öffnende Entität zeigt.
     const open = (target) => {
       const el = target.closest?.("[data-key]");
-      if (!el) return;
-      let key = el.dataset.key;
-      // Leistung berechnet → Spannung als Ziel öffnen
-      if (key === "pv_power" && !this._config.pv_power) key = "pv_voltage";
-      this._moreInfo(this._config[key]);
+      if (el) this._moreInfo(this._config[el.dataset.key]);
     };
     svg.addEventListener("click", (e) => open(e.target));
     svg.addEventListener("keydown", (e) => {
@@ -265,13 +296,11 @@ class MpptSolarCard extends HTMLElement {
   }
 
   /** Schreibt einen formatierten Wert in ein SVG-Textelement. Gibt zurück, ob er konfiguriert ist. */
-  _setText(selector, data, { value, unit, precision, prefix = "" } = {}) {
-    const el = this.shadowRoot.querySelector(selector);
-    if (!el) return false;
+  _setText(el, data, { value, unit, precision, prefix = "" } = {}) {
     const configured = data !== null || value !== undefined;
     el.classList.toggle("hidden", !configured);
     if (!configured) return false;
-    const unavailable = value === undefined && (data.missing || data.value === null);
+    const unavailable = value === undefined && data.unavailable;
     el.classList.toggle("unavailable", unavailable);
     if (unavailable) {
       el.textContent = "—";
@@ -284,9 +313,8 @@ class MpptSolarCard extends HTMLElement {
   }
 
   _update() {
-    const root = this.shadowRoot;
-    const svg = root.querySelector(".diagram");
-    if (!svg) return;
+    const e = this._els;
+    if (!e) return;
     const c = this._config;
     const pvP = this._read("pv_power");
     const pvV = this._read("pv_voltage");
@@ -294,36 +322,61 @@ class MpptSolarCard extends HTMLElement {
     const batI = this._read("battery_current");
     const soc = this._read("battery_soc");
     const temp = this._read("temperature");
-    const isUnavailable = (d) => d && (d.missing || d.value === null);
+
+    /** Setzt Tooltip (falls vorhanden) und Screenreader-Namen eines Buttons. */
+    const setButton = (el, title, ...values) => {
+      const tip = el.querySelector("title");
+      if (tip) tip.textContent = title;
+      const value = values.filter(Boolean).join(", ");
+      el.setAttribute("aria-label", value ? `${title}: ${value}` : title);
+    };
 
     // ---- Solarkabel: Leistung (Sensor oder U × I), darunter U · I
     const calculated = !pvP && pvV?.value != null && pvI?.value != null;
     let power = pvP?.value ?? null;
+    let hasP;
     if (calculated) {
       power = pvV.value * pvI.value;
-      this._setText(".pv-p", null, { value: power, unit: "W", precision: 0, prefix: "≈ " });
+      hasP = this._setText(e.pvP, null, { value: power, unit: "W", precision: 0, prefix: "≈ " });
     } else {
-      this._setText(".pv-p", pvP);
+      hasP = this._setText(e.pvP, pvP);
     }
-    const hasV = this._setText(".pv-v", pvV);
-    const hasI = this._setText(".pv-i", pvI);
-    svg.querySelector(".pv-sep").classList.toggle("hidden", !(hasV && hasI));
-    const solarReading = svg.querySelector(".reading.solar");
-    solarReading.classList.toggle("hidden", !pvP && !pvV && !pvI);
-    solarReading.querySelector("title").textContent =
-      this._t("pv_power") + (calculated ? ` (${this._t("calculated")})` : "");
+    e.pvPBtn.classList.toggle("hidden", !hasP);
+    // Ohne Leistungssensor öffnet ein Klick die Spannung
+    const pvKey = c.pv_power ? "pv_power" : "pv_voltage";
+    e.pvPBtn.dataset.key = pvKey;
+    e.panel.dataset.key = pvKey;
+    setButton(e.pvPBtn, this._t("pv_power") + (calculated ? ` (${this._t("calculated")})` : ""),
+      e.pvP.textContent);
+
+    // U und I sind eigene Textelemente (einzeln fokussierbar): beide da → links/rechts
+    // vom Trenner, sonst das vorhandene mittig
+    const hasV = this._setText(e.pvV, pvV);
+    const hasI = this._setText(e.pvI, pvI);
+    const both = hasV && hasI;
+    e.pvSep.classList.toggle("hidden", !both);
+    const place = (el, anchor, dx) => {
+      el.style.textAnchor = both ? anchor : "middle";
+      el.setAttribute("x", PV_SUB.x + (both ? dx : 0));
+    };
+    place(e.pvV, "end", -PV_SUB.gap);
+    place(e.pvI, "start", PV_SUB.gap);
+    setButton(e.pvV, this._t("pv_voltage"), e.pvV.textContent);
+    setButton(e.pvI, this._t("pv_current"), e.pvI.textContent);
 
     // ---- Batteriekabel: Ladestrom und Status
     const ib = batI?.value ?? null;
     const charging = ib !== null && ib > 0.05;
     const discharging = ib !== null && ib < -0.05;
-    this._setText(".bat-i", batI);
-    svg.querySelector(".bat-state").textContent = isUnavailable(batI)
-      ? this._t("unavailable")
-      : ib === null ? "" : charging ? this._t("charging") : discharging ? this._t("discharging") : this._t("idle");
-    const batReading = svg.querySelector(".reading.battery");
-    batReading.classList.toggle("hidden", !batI);
-    batReading.querySelector("title").textContent = this._t("battery_current");
+    this._setText(e.batI, batI);
+    const batState = batI?.unavailable ? "unavailable"
+      : ib === null ? null
+      : charging ? "charging"
+      : discharging ? "discharging"
+      : "idle";
+    e.batState.textContent = batState ? this._t(batState) : "";
+    e.batReading.classList.toggle("hidden", !batI);
+    setButton(e.batReading, this._t("battery_current"), e.batI.textContent, e.batState.textContent);
 
     // ---- Laderegler: Temperatur mit Schwellwerten
     let tempLevel = "ok";
@@ -331,40 +384,35 @@ class MpptSolarCard extends HTMLElement {
       if (temp.value >= Number(c.temp_critical)) tempLevel = "critical";
       else if (temp.value >= Number(c.temp_warning)) tempLevel = "warning";
     }
-    this._setText(".temp-text", temp);
-    const tempEl = svg.querySelector(".temp");
-    tempEl.classList.toggle("hidden", !temp);
-    tempEl.dataset.level = tempLevel;
-    tempEl.querySelector("title").textContent =
-      this._t("temperature") + (tempLevel === "ok" ? "" : ` – ${this._t(tempLevel)}`);
+    this._setText(e.tempText, temp);
+    e.temp.classList.toggle("hidden", !temp);
+    setButton(e.temp, this._t("temperature") + (tempLevel === "ok" ? "" : ` – ${this._t(tempLevel)}`),
+      e.tempText.textContent);
+    e.temp.dataset.level = tempLevel;
 
     // ---- Batterie: SoC als Füllstand und Prozentwert
-    const batt = svg.querySelector(".batt");
-    batt.classList.toggle("has-soc", !!soc);
-    batt.dataset.key = soc ? "battery_soc" : "battery_current";
-    batt.querySelector("title").textContent = this._t(soc ? "battery_soc" : "battery_current");
-    this._setText(".soc-text", soc);
-    const level = soc?.value != null ? Math.min(Math.max(soc.value, 0), 100) : 0;
-    const fillH = (SOC_BOX.h * level) / 100;
-    const fill = svg.querySelector(".soc-fill");
-    fill.setAttribute("y", (SOC_BOX.y + SOC_BOX.h - fillH).toFixed(1));
-    fill.setAttribute("height", fillH.toFixed(1));
-    batt.classList.toggle("low", soc?.value != null && soc.value <= SOC_LOW);
-    batt.classList.toggle("charging", charging);
+    const battKey = soc ? "battery_soc" : "battery_current";
+    e.batt.dataset.key = battKey;
+    e.batt.classList.toggle("has-soc", !!soc);
+    this._setText(e.socText, soc);
+    setButton(e.batt, this._t(battKey), soc ? e.socText.textContent : batI && e.batI.textContent);
+    const fillH = (SOC_BOX.h * clamp(soc?.value ?? 0, 0, 100)) / 100;
+    e.socFill.setAttribute("y", (SOC_BOX.y + SOC_BOX.h - fillH).toFixed(1));
+    e.socFill.setAttribute("height", fillH.toFixed(1));
+    e.batt.classList.toggle("low", soc?.value != null && soc.value <= SOC_LOW);
+    e.batt.classList.toggle("charging", charging);
 
     // ---- Energiefluss und LEDs
     const solarActive = power !== null && power > 1;
-    const speed = (ratio) => `${(3 - Math.min(Math.max(ratio, 0), 1) * 2.4).toFixed(2)}s`;
-    const pvWire = svg.querySelector(".wire.solar");
-    pvWire.classList.toggle("active", solarActive);
-    pvWire.style.setProperty("--speed", speed((power || 0) / (Number(c.max_power) || 500)));
-    const batWire = svg.querySelector(".wire.battery");
-    batWire.classList.toggle("active", charging || discharging);
-    batWire.classList.toggle("reverse", discharging);
-    batWire.style.setProperty("--speed", speed(Math.abs(ib || 0) / (Number(c.max_current) || 40)));
-    svg.querySelector(".led-pv").classList.toggle("on", solarActive);
-    svg.querySelector(".led-bat").classList.toggle("on", charging || discharging);
-    svg.querySelector(".led-status").dataset.level = tempLevel;
+    const speed = (ratio) => `${(3 - clamp(ratio, 0, 1) * 2.4).toFixed(2)}s`;
+    e.pvWire.classList.toggle("active", solarActive);
+    e.pvWire.style.setProperty("--speed", speed((power || 0) / (Number(c.max_power) || 500)));
+    e.batWire.classList.toggle("active", charging || discharging);
+    e.batWire.classList.toggle("reverse", discharging);
+    e.batWire.style.setProperty("--speed", speed(Math.abs(ib || 0) / (Number(c.max_current) || 40)));
+    e.ledPv.classList.toggle("on", solarActive);
+    e.ledBat.classList.toggle("on", charging || discharging);
+    e.ledStatus.dataset.level = tempLevel;
   }
 }
 
@@ -490,8 +538,8 @@ const STYLES = `
   .cap { fill: var(--mppt-battery); }
   .bolt { fill: var(--mppt-battery); opacity: 0; transition: opacity .3s; }
   .batt.charging:not(.has-soc) .bolt { opacity: 1; }
-  .bolt-small, .soc-fill, .soc-text { display: none; }
-  .batt.has-soc .soc-fill, .batt.has-soc .soc-text { display: inline; }
+  .bolt-small, .soc-fill { display: none; }
+  .batt.has-soc .soc-fill { display: inline; }
   .batt.has-soc.charging .bolt-small { display: inline; fill: var(--primary-text-color); }
   .soc-fill { fill: color-mix(in srgb, var(--mppt-battery) 55%, transparent); transition: y .6s, height .6s, fill .3s; }
   .batt.low .soc-fill { fill: color-mix(in srgb, var(--mppt-crit) 60%, transparent); }
@@ -514,6 +562,10 @@ const STYLES = `
     .wire.active .dash { animation: none; stroke-dasharray: none; }
   }
 `;
+
+function clamp(v, lo, hi) {
+  return Math.min(Math.max(v, lo), hi);
+}
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
